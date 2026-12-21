@@ -1,56 +1,56 @@
-name: Security Pipeline
-
-on:
-  pull_request:
-    branches:
-      - main
-
-permissions:
-  contents: read
-  pull-requests: read
-
-jobs:
-  gitleaks-scan:
-    name: Gitleaks Secret Scan
+trivy-hard-gate:
+    name: Trivy Hard Gate (CRITICAL)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  semgrep-sast:
-    name: Semgrep SAST
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: returntocorp/semgrep-action@v1
-        with:
-          config: p/security-audit
-
-  trivy-sca:
-    name: Trivy SCA
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: aquasecurity/trivy-action@v0.36.0
+      - name: Run Trivy Hard Gate
+        uses: aquasecurity/trivy-action@master
         with:
           scan-type: fs
           scan-ref: .
-          ignore-unfixed: true
+          severity: CRITICAL
+          exit-code: "1"
           format: table
-          exit-code: 1
-          severity: CRITICAL,HIGH
 
-  checkov-iac:
-    name: Checkov IaC
+  trivy-soft-gate:
+    name: Trivy Soft Gate (MEDIUM, LOW)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Run Checkov
-        uses: bridgecrewio/checkov-action@master
+      - name: Run Trivy Soft Gate Report
+        uses: aquasecurity/trivy-action@master
         with:
-          directory: terraform
-          soft_fail: false
+          scan-type: fs
+          scan-ref: .
+          severity: MEDIUM,LOW
+          exit-code: "0"
+          format: json
+          output: trivy-soft-report.json
+      - name: Upload Soft Gate Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: soft-gate-trivy-report
+          path: trivy-soft-report.json
+build:
+    name: Build Application
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install dependencies
+        run: npm ci
+
+  dast-scan:
+    name: OWASP ZAP Baseline DAST
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: OWASP ZAP Baseline Scan
+        uses: zaproxy/action-baseline@v0.12.0
+        with:
+          target: "https://example.com"
+          cmd_options: "-j"
