@@ -1,0 +1,21 @@
+version: 1
+policy_name: ci-vulnerability-gates
+
+gates:
+  hard_gate:
+    severities:
+      - CRITICAL
+    fail_on_finding: true
+
+  soft_gate:
+    severities:
+      - MEDIUM
+      - LOW
+    fail_on_finding: false
+    report_artifact: soft-gate-trivy-report
+
+exceptions:
+  - id: CVE-2024-3094
+    action: ignore
+    reason: Temporary approved exception pending upstream patch verification
+    expires_on: 2026-01-20 # 30 days from 2026-12-21
